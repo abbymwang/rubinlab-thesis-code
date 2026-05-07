@@ -1,0 +1,17 @@
+Row,1,2,3,4,5,6,7,8,9,10,11,12,Type
+A,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,E. coli,ID,BLANK,Inoculation
+A,BHI,BHI,BHI,BHI,BHI,BHI,BHI,BHI,BHI,M9,M9,BHI,Sweetener
+B,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,E. coli,ID,BLANK,Inoculation
+B,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,BHI + Allu,M9,M9,BHI + Allu,Sweetener
+C,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,E. coli,ID,BLANK,Inoculation
+C,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,BHI + Ery,M9,M9,BHI + Ery,Sweetener
+D,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,IH,,BLANK,Inoculation
+D,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9,,M9 + Glu,Sweetener
+E,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,IH,,BLANK,Inoculation
+E,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9 + Allu,M9,,M9 + Allu,Sweetener
+F,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,IH,,BLANK,Inoculation
+F,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9,,M9 + Glu + Allu,Sweetener
+G,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,,,BLANK,Inoculation
+G,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,M9 + Ery,,,M9 + Ery,Sweetener
+H,E. coli,E. coli,E. coli,IH,IH,IH,ID,ID,ID,,,BLANK,Inoculation
+H,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,,,M9 + Glu + Ery,Sweetener

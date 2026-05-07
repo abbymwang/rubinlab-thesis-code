@@ -1,0 +1,17 @@
+Row,1,2,3,4,5,6,7,8,9,10,11,12,Type
+A,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+A,LB,LB,LB,LB,LB,LB,LB,LB,LB,LB,,,Sweetener
+B,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+B,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,LB + Ery,,,Sweetener
+C,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+C,M9,M9,M9,M9,M9,M9,M9,M9,M9,M9,,,Sweetener
+D,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+D,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,,,Sweetener
+E,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+E,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,M9 + Glu + Ery,,,Sweetener
+F,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+F,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,M9 + Ery 1%,,,Sweetener
+G,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+G,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,M9 + Ery 2%,,,Sweetener
+H,E. coli,E. coli,E. coli,Smar Small,Smar Small,Smar Small,Smar 6,Smar 6,Smar 6,BLANK,,,Inoculation
+H,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,M9 + Ery 5%,,M9 + Ery,Sweetener

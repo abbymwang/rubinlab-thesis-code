@@ -1,0 +1,300 @@
+---
+title: "Growth Curve Script"
+author: "Lindsey Pieper-Zapien, Modifications by Abby Wang"
+date: "2025-07-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+### Load Libraries and function file
+
+```{r cars}
+library(data.table)
+library(tidyverse)
+library(growthcurver)
+library(cowplot)
+library(lubridate)
+library(ggpubr)
+library(patchwork)
+
+# Source function file
+source("growth_curve_functions_2025update_medianblankfix.R")
+```
+
+### Read input files
+
+```{r}
+layout_file    <- "layout.csv"
+raw_data_file  <- "raw_data.txt" #this is the file directly exported from gen5 as a .txt (make a copy of this file and name "raw_data.txt")
+
+layout_info <- fread(layout_file, header = TRUE, blank.lines.skip = TRUE) %>%
+  melt(id.vars = c("Row", "Type"), variable.name = "Column", value.name = "value") %>%
+  { .[Type == "Sweetener" & value == "", value := "Sterile"] } %>%
+  dcast(Row + Column ~ Type, value.var = "value") %>%
+  .[!is.na(Sweetener) & !is.na(Inoculation)] %>%
+  .[, well := paste0(Row, Column)]
+
+raw_data <- read_growthcurve_file(raw_data_file)
+
+#make OD columns numeric
+raw_data[, (setdiff(names(raw_data), c("time", "temp"))) :=
+           lapply(.SD, as.numeric),
+         .SDcols = setdiff(names(raw_data), c("time", "temp"))]
+
+```
+
+### Format everything for compatibility, check for correct upload of data, sterility, etc.
+
+```{r}
+growth_data_long <- melt(
+  raw_data,
+  id.vars = c("time", "temp"),
+  variable.name = "well",
+  value.name = "value"
+) %>%
+  left_join(layout_info, by = "well")
+
+#Ensure that all strain wells have growth and sterile/blank wells do not (No contamination) 
+growth_plot<-
+  ggplot(growth_data_long, aes(x=time, y= value)) + 
+  geom_line(aes(group = well, color = well))
+growth_plot
+
+#plot plate layout with all wells, including sterile control 
+plate_plot2<-ggplot(growth_data_long, aes(x=time, y= value)) + 
+  geom_line(aes(color=Sweetener)) + 
+  facet_grid(Row~Column) #+ 
+#geom_vline(xintercept = 0, linetype = 2) 
+plate_plot2
+ggsave("IndividWells_colorbyMedia.pdf")
+
+# Removing contaminated wells (if needed):
+#growth_data_long <- growth_data_long %>% filter(well != "A10")
+
+#growth_data_long_E6_only <- growth_data_long %>% filter(well == "E6")
+#plot_E6<-ggplot(growth_data_long_E6_only, aes(x=time, y= value)) + 
+#  geom_line(aes(color=Sweetener)) + 
+ # facet_grid(Row~Column)
+#plot_E6
+```
+
+### Normalize the data by early data or blank wells (see function file for details)
+
+```{r}
+gd_clean <- growth_data_long %>%
+  mutate(
+    Condition      = as.character(Sweetener),  # rename Sweetener → Condition
+  ) %>%
+  select(time, temp, well, value, Condition, Inoculation, Row, Column) %>%
+  mutate(
+    time        = as.numeric(time),
+    temp        = as.numeric(temp),
+    value       = as.numeric(value),
+    Row         = as.character(Row),
+    Column      = as.character(Column)
+  ) %>%
+  as.data.table()
+
+
+norm_long_early <- correct_growth_data_custom(
+  gd = gd_clean,
+  method = "earlyData",
+  ctrlMinTime = 0,
+  ctrlMaxTime = 0.6,
+  return_long = TRUE,
+  wide_form = FALSE
+) %>%
+  mutate(NewValue = as.numeric(NewValue))
+
+norm_long_early <- norm_long_early %>%
+  left_join(
+   layout_info %>% select(well, Row, Column, Sweetener, Inoculation),
+    by = "well"
+  ) %>%
+  relocate(Row, Column, Condition, Inoculation, well, time, NewValue)
+
+
+#check normalization looks ok: 
+#plot plate layout with all wells, including sterile controls 
+plate_plot_normalized_early<-ggplot(norm_long_early, aes(x=time, y= NewValue)) + 
+  geom_line(aes(color=Condition)) + 
+  facet_grid(Row~Column) 
+plate_plot_normalized_early
+
+```
+
+### Fit logistic models open and look at fits to see wells with bad fit and ensure this makes logical sense.
+
+```{r}
+norm_wide_for_fit <- dcast(norm_long_early, time ~ well, value.var = "NewValue")
+
+fits <- fit_growthcurver_models(
+  growth_data_norm = norm_wide_for_fit,
+  indiv_fits = TRUE
+) %>%
+  rename(well = Sample) %>%
+  left_join(layout_info, by = "well")
+
+#print fits to check
+fits
+
+#Save model fits for each sample: 
+write.csv(fits, "growthcurver_model_fits_all.csv")
+
+```
+
+### Create summary metrics by group
+
+```{r}
+summary_metrics <- fits %>%
+  group_by(Inoculation, Sweetener) %>%
+  summarise(
+    mean_k     = mean(k, na.rm = TRUE),
+    se_k       = sd(k, na.rm = TRUE) / sqrt(n()),
+    mean_r     = mean(r, na.rm = TRUE),
+    se_r       = sd(r, na.rm = TRUE) / sqrt(n()),
+    mean_t_mid = mean(t_mid, na.rm = TRUE),
+    se_t_mid   = sd(t_mid, na.rm = TRUE) / sqrt(n()),
+    .groups = "drop"
+  )
+
+#check summary metrics 
+print(summary_metrics)
+
+#save summary metrics
+write.csv(summary_metrics, "summary_metrics_replicates.csv")
+```
+
+### Prepare data for plotting
+
+```{r}
+mean_se_data <- norm_long_early %>%
+  group_by(time, Inoculation, Sweetener) %>%
+  summarise(
+    meanOD = mean(NewValue, na.rm = TRUE),
+    seOD   = sd(NewValue, na.rm = TRUE) / sqrt(n()),
+    .groups = "drop"
+  )
+
+group_params <- fits %>%
+  group_by(Inoculation, Sweetener) %>%
+  summarise(
+    r  = mean(r, na.rm = TRUE),
+    k  = mean(k, na.rm = TRUE),
+    N0 = mean(N0, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+fitted_curves <- group_params %>%
+  mutate(norm_long_early = map2(r, k, ~ {
+    times <- seq(min(norm_long_early$time), max(norm_long_early$time), length.out = 200)
+    tibble(time = times, Pred = logistic_curve(time, r = .x, k = .y, n0 = N0[1]))
+  })) %>%
+  select(Inoculation, Sweetener, norm_data_long) %>%  # renamed from fit_data
+  unnest(norm_data_long)
+
+```
+
+### Generate plots
+
+```{r}
+plot_means_by_strain_media <- ggplot() +
+  geom_point(data = norm_long_early, aes(time, NewValue, color = Inoculation), alpha = 0.1) +
+  facet_grid(Inoculation ~ Sweetener) +
+  labs(
+    x = "Time (hr)",
+    y = "Normalized OD",
+    title = "Growth - all data points"
+  ) +
+  theme(legend.position = "bottom") +
+  scale_color_brewer(palette="Dark2")
+
+plot_means_by_strain_media
+ggsave("plot_means_by_strain_media.png", width = 10, height =4)
+
+```
+
+### Other plots to look at specific media
+
+```{r}
+plot_means_by_strain_media_sweetener <- norm_long_early %>%
+   filter(Inoculation %in% c("strain")) %>%
+   filter(Sweetener %in% c("sweetener")) %>%
+  ggplot(aes(time, NewValue, color = Sweetener), alpha = 0.3) +
+  geom_point( alpha = 0.3) +
+  facet_grid(~factor(Sweetener, levels = c("sweetener"))) +
+  labs(
+    x = "Time (hr)",
+    y = "Normalized OD",
+    title = "Growth- Individual Points"
+  ) +
+  scale_color_brewer(palette="Dark2") +
+  theme(legend.position = "bottom")
+
+plot_means_by_strain_media_xylitol
+ggsave("strain_sweetener.png")
+
+```
+
+### Function for looking at the various metrics output by the models
+
+```{r}
+#updated version
+plot_metric_by_inoc <- function(
+    data,                            # Ensure 'data' is the first argument
+    metric = c("t_mid", "k", "r", "auc_e"),        # Acceptable metrics
+    inoculations = unique(data$Inoculation),
+    sweeteners = c("Media1", "Media2"),
+    comparisons = list(c("Media1", "Media2"))
+) {
+  # Confirm you're using one of the allowed metrics
+  metric <- match.arg(metric)
+  
+  # Subset your data correctly
+  df <- data %>%
+    filter(
+      Inoculation %in% inoculations,
+      Sweetener   %in% sweeteners
+    ) %>%
+    mutate(
+      Sweetener   = factor(Sweetener, levels = sweeteners),
+      Inoculation = factor(Inoculation, levels = inoculations)
+    )
+  
+  if (nrow(df) == 0) {
+    stop("No data after filtering—check inoculations or sweeteners specified.")
+  }
+  
+  ggplot(df, aes(x = Sweetener, y = .data[[metric]], fill = Sweetener)) +
+    geom_boxplot(outlier.shape = NA) +
+    geom_jitter(aes(),
+                position = position_jitter(width = 0.15), alpha = 0.6) +
+    scale_fill_brewer(palette = "Dark2") +
+    stat_compare_means(
+      method = "t.test",
+      comparisons = comparisons,
+      label = "p.format"
+    ) +
+    facet_wrap(~ Inoculation, scales = "free_y") +
+    scale_color_brewer(palette = "Dark2") +
+    scale_fill_brewer(palette = "Dark2") +
+    labs(
+      x     = "",
+      y     = metric,
+      title = paste0(metric, " by Sweetener and Inoculation")
+    ) +
+    theme_cowplot() +
+    theme(
+      legend.position = "none",
+      axis.text = element_text(size = 10, color = "black"),
+      strip.text = element_text(size = 10, color = "black")
+    )
+}
+plot_metric_by_inoc(fits, metric = "t_mid")
+plot_metric_by_inoc(fits, metric = "k")
+plot_metric_by_inoc(fits, metric = "r")
+plot_metric_by_inoc(fits, metric = "auc_e")
+```

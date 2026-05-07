@@ -1,0 +1,801 @@
+---
+title: "Thesis Community Analysis"
+author: "Abby Wang"
+date: "2026-04-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+theme_growth <- function(base_size = 16) {
+  theme_minimal(base_size = base_size, base_family = "Helvetica") +
+    theme(
+      plot.title          = element_text(face = "bold", hjust = 0, size = rel(1.4)),
+      plot.title.position = "plot",
+      plot.subtitle       = element_text(hjust = 0, color = "grey30", size = rel(1.0)),
+      axis.title          = element_text(color = "grey20", size = rel(1.1)),
+      axis.text           = element_text(color = "grey30", size = rel(0.95)),
+      strip.background    = element_blank(),
+      strip.text          = element_text(face = "bold", hjust = 0, size = rel(1.1)),
+      strip.placement     = "outside",
+      panel.grid.major.y  = element_line(color = "grey75", linewidth = 0.3, linetype = "dotted"),
+      panel.grid.minor.y  = element_blank(),
+      panel.grid.major.x  = element_blank(),
+      panel.grid.minor.x  = element_blank(),
+      axis.line.x         = element_line(color = "grey40", linewidth = 0.4),
+      axis.line.y         = element_line(color = "grey40", linewidth = 0.4),
+      axis.ticks.x        = element_line(color = "grey40", linewidth = 0.4),
+      axis.ticks.y        = element_line(color = "grey40", linewidth = 0.4),
+      axis.ticks.length   = unit(4, "pt"),
+      panel.background    = element_blank(),
+      panel.border        = element_blank(),
+      panel.spacing       = unit(1.5, "lines"),
+      legend.position     = "right",
+      legend.direction    = "vertical",
+      legend.background   = element_blank(),
+      legend.key          = element_blank(),
+      legend.title        = element_text(face = "bold", size = rel(1.0)),
+      legend.text         = element_text(size = rel(0.95)),
+      legend.margin       = margin(6, 8, 6, 8),
+      plot.margin         = margin(12, 16, 12, 12)
+    )
+}
+
+theme_growth_heatmap <- function(base_size = 16) {
+  theme_growth(base_size) +
+    theme(
+      panel.grid.major.y = element_blank(),
+      axis.line.x        = element_blank(),
+      axis.line.y        = element_blank(),
+      axis.ticks.x       = element_blank(),
+      axis.ticks.y       = element_blank(),
+      axis.text.y        = element_text(face = "italic", color = "grey20",
+                                        size = rel(0.95)),
+      axis.text.x        = element_text(angle = 45, hjust = 1, vjust = 1),
+      panel.spacing.x    = unit(0.6, "lines")
+    )
+}
+```
+
+# Heatmap
+
+```{r}
+library(tidyverse)   # dplyr, tidyr, ggplot2, readr, stringr
+library(scales)      # squish(), log-friendly transforms
+
+upload_dir <- "/Users/abbywang/Documents/rubinlab/community_comp"   # adjust to your local path
+files <- list.files(upload_dir, pattern = "\\.csv$", full.names = TRUE)
+
+read_one <- function(path) {
+  read_csv(path, show_col_types = FALSE) %>%
+    mutate(sample = tools::file_path_sans_ext(basename(path)))
+}
+
+abund <- map_dfr(files, read_one) %>%
+  group_by(sample, Genus) %>%
+  summarise(rel_ab = sum(`Relative Abundance`), .groups = "drop") %>%
+  mutate(pct = rel_ab * 100)
+
+
+# Keep genera that hit at least 0.5% in any sample
+keep_genera <- abund %>%
+  group_by(Genus) %>%
+  summarise(max_pct = max(pct), .groups = "drop") %>%
+  filter(max_pct >= 0.5) %>%
+  arrange(desc(max_pct)) %>%
+  pull(Genus)
+
+sample_levels_ih <- c("ih_starting", "ih_bhi", "ih_bhi_ery", "ih_bhi_allu", "ih_m9_allu",
+                   "id_starting", "id_bhi", "id_bhi_ery", "id_bhi_allu")
+
+plot_df_ih <- abund %>%
+  filter(Genus %in% keep_genera) %>%
+  complete(sample = sample_levels_ih, Genus = keep_genera,
+           fill = list(pct = 0)) %>%
+  mutate(
+    sample = factor(sample, levels = sample_levels_ih),
+    Genus  = factor(Genus,  levels = rev(keep_genera)),  # most abundant on top
+    community = if_else(str_starts(as.character(sample), "ih"), "Healthy (IH)", "Diseased (ID)"),
+    community = factor(community, levels = c("Healthy (IH)", "Diseased (ID)")),
+    label = case_when(
+      pct == 0   ~ "",
+      pct >= 10  ~ sprintf("%.0f", pct),
+      TRUE       ~ sprintf("%.1f", pct)
+    )
+  )
+
+
+# Log-compressed fill so 0.5–2% cells stay distinguishable from zero.
+# pseudo-log handles 0 cleanly.
+fill_trans <- scales::pseudo_log_trans(sigma = 0.3, base = 10)
+
+p_ih <- ggplot(plot_df_ih, aes(x = sample, y = Genus, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(aes(label = label,
+                color = pct > 8),         # white text on the darker cells
+            size = 3, family = "Helvetica") +
+  facet_grid(~ community, scales = "free_x", space = "free_x", switch = "x") +
+  scale_fill_gradientn(
+    colors = c("#E1F5EE", "#9FE1CB", "#5DCAA5",
+               "#1D9E75", "#0F6E56", "#085041", "#04342C"),
+    trans  = fill_trans,
+    limits = c(0, 100),
+    breaks = c(0, 1, 5, 25, 95),
+    labels = function(x) paste0(x, "%"),
+    name   = "Relative\nabundance",
+    na.value = "grey95",
+    oob    = scales::squish,
+    guide  = guide_colorbar(barheight = unit(110, "pt"),
+                            barwidth  = unit(8, "pt"),
+                            ticks.colour = "grey40",
+                            frame.colour = "grey60")
+  ) +
+  scale_color_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"),
+                     guide = "none") +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  scale_y_discrete(expand = expansion(add = 0.5)) +
+  labs(
+    title    = "Genus-level relative abundance across media conditions",
+    subtitle = "Healthy (IH) vs diseased (ID) infant gut communities; genera \u22650.5% in any sample",
+    x = NULL, y = NULL
+  ) +
+  theme_growth_heatmap()
+
+p_ih
+```
+
+```{r}
+ggsave("genus_heatmap.png", p, width = 10, height = 8.5, dpi = 300, bg = "white")
+ggsave("genus_heatmap.pdf", p, width = 10, height = 8.5, device = cairo_pdf)
+```
+
+```{r}
+sample_levels_dh <- c("dh_starting", "dh_bhi", "dh_bhi_ery", "dh_bhi_allu", "dh_m9_allu",
+                   "dd_starting", "dd_bhi", "dd_bhi_ery", "dd_bhi_allu")
+
+plot_df_dh <- abund %>%
+  filter(Genus %in% keep_genera) %>%
+  complete(sample = sample_levels_dh, Genus = keep_genera,
+           fill = list(pct = 0)) %>%
+  mutate(
+    sample = factor(sample, levels = sample_levels_dh),
+    Genus  = factor(Genus,  levels = rev(keep_genera)),  # most abundant on top
+    community = if_else(str_starts(as.character(sample), "dh"), "Healthy (DH)", "Diseased (DD)"),
+    community = factor(community, levels = c("Healthy (DH)", "Diseased (DD)")),
+    label = case_when(
+      pct == 0   ~ "",
+      pct >= 10  ~ sprintf("%.0f", pct),
+      TRUE       ~ sprintf("%.1f", pct)
+    )
+  )
+
+p_dh <- ggplot(plot_df_dh, aes(x = sample, y = Genus, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(aes(label = label,
+                color = pct > 8),         # white text on the darker cells
+            size = 3, family = "Helvetica") +
+  facet_grid(~ community, scales = "free_x", space = "free_x", switch = "x") +
+  scale_fill_gradientn(
+    colors = c("#E1F5EE", "#9FE1CB", "#5DCAA5",
+               "#1D9E75", "#0F6E56", "#085041", "#04342C"),
+    trans  = fill_trans,
+    limits = c(0, 100),
+    breaks = c(0, 1, 5, 25, 95),
+    labels = function(x) paste0(x, "%"),
+    name   = "Relative\nabundance",
+    na.value = "grey95",
+    oob    = scales::squish,
+    guide  = guide_colorbar(barheight = unit(110, "pt"),
+                            barwidth  = unit(8, "pt"),
+                            ticks.colour = "grey40",
+                            frame.colour = "grey60")
+  ) +
+  scale_color_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"),
+                     guide = "none") +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  scale_y_discrete(expand = expansion(add = 0.5)) +
+  labs(
+    title    = "Genus-level relative abundance across media conditions",
+    subtitle = "Healthy (DH) vs diseased (DD) Devkota Crohn's Disease gut communities; genera \u22650.5% in any sample",
+    x = NULL, y = NULL
+  ) +
+  theme_growth_heatmap()
+
+p_dh
+```
+
+```{r}
+sample_levels_hcom <- c("hcom2_starting", "hcom2_bhi", "hcom2_bhi_ery", "hcom2_bhi_allu", "hcom2_m9_allu")
+
+plot_df_hcom <- abund %>%
+  filter(Genus %in% keep_genera) %>%
+  complete(sample = sample_levels_hcom, Genus = keep_genera,
+           fill = list(pct = 0)) %>%
+  mutate(
+    sample = factor(sample, levels = sample_levels),
+    Genus  = factor(Genus,  levels = rev(keep_genera)),  # most abundant on top
+    community = if_else(str_starts(as.character(sample), "dh"), "Healthy (DH)", "Diseased (DD)"),
+    community = factor(community, levels = c("Healthy (DH)", "Diseased (DD)")),
+    label = case_when(
+      pct == 0   ~ "",
+      pct >= 10  ~ sprintf("%.0f", pct),
+      TRUE       ~ sprintf("%.1f", pct)
+    )
+  )
+
+p_dh <- ggplot(plot_df_dh, aes(x = sample, y = Genus, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(aes(label = label,
+                color = pct > 8),         # white text on the darker cells
+            size = 3, family = "Helvetica") +
+  facet_grid(~ community, scales = "free_x", space = "free_x", switch = "x") +
+  scale_fill_gradientn(
+    colors = c("#E1F5EE", "#9FE1CB", "#5DCAA5",
+               "#1D9E75", "#0F6E56", "#085041", "#04342C"),
+    trans  = fill_trans,
+    limits = c(0, 100),
+    breaks = c(0, 1, 5, 25, 95),
+    labels = function(x) paste0(x, "%"),
+    name   = "Relative\nabundance",
+    na.value = "grey95",
+    oob    = scales::squish,
+    guide  = guide_colorbar(barheight = unit(110, "pt"),
+                            barwidth  = unit(8, "pt"),
+                            ticks.colour = "grey40",
+                            frame.colour = "grey60")
+  ) +
+  scale_color_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"),
+                     guide = "none") +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  scale_y_discrete(expand = expansion(add = 0.5)) +
+  labs(
+    title    = "Genus-level relative abundance across media conditions",
+    subtitle = "Healthy (DH) vs diseased (DD) Devkota Crohn's Disease gut communities; genera \u22650.5% in any sample",
+    x = NULL, y = NULL
+  ) +
+  theme_growth_heatmap()
+
+p_dh
+```
+
+# Alluvial Plot
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(tibble)
+library(readr)
+library(purrr)
+library(ggalluvial)
+
+# ---------------------------------------------------------------
+# Alluvial / Sankey plot: taxa flow across conditions
+# Starting -> BHI -> BHI+Allulose -> M9
+# ---------------------------------------------------------------
+
+# Sankey-adapted variant: keep typography, drop chart-frame elements
+# that don't apply (no y axis, no grid, no x ticks).
+theme_growth_sankey <- function(base_size = 16) {
+  theme_growth(base_size) +
+    theme(
+      panel.grid.major.y = element_blank(),
+      axis.line.x        = element_blank(),
+      axis.line.y        = element_blank(),
+      axis.ticks.x       = element_blank(),
+      axis.ticks.y       = element_blank(),
+      axis.text.y        = element_blank(),
+      axis.title.y       = element_blank(),
+      axis.text.x        = element_text(face = "plain", color = "grey20",
+                                        size = rel(0.95))
+    )
+}
+ 
+# ---------- Discrete palette helper -----------------------------
+# Global genus-keyed palette. Each genus observed across the five
+# *_starting.csv samples (dd, dh, hcom2, id, ih) gets a fixed color,
+# so the same genus reads as the same color in any plot.
+#
+# Variant-suffixed names (e.g. Lachnospiraceae_X, Lachnospiraceae_UCG006,
+# Genus_1, Genus sp.) collapse to their base via group_genus() so they
+# share a slot. EscherichiaShigella is preserved as its own slot since
+# it's an ambiguous-assignment label, not a variant.
+ 
+# Collapse trailing variant suffixes to the base genus name.
+group_genus <- function(x) {
+  x <- as.character(x)
+  exceptions <- c("EscherichiaShigella")
+  ifelse(
+    x %in% exceptions,
+    x,
+    sub("(?:[_\\- ](?:sp\\.?|UCG[0-9]+|[A-Z]|[0-9]+))+$", "", x, perl = TRUE)
+  )
+}
+ 
+# Named, genus-keyed palette. This is the source of truth.
+genus_palette <- c(
+  "Bacteroides"            = "#E1272C",
+  "Enterococcus"           = "#A0151B",
+  "Escherichia"            = "#FF6B6B",
+  "Veillonella"            = "#EF7528",
+  "Acidaminococcus"        = "#B84A00",
+  "Drancourtella"          = "#FFB07A",
+  "Lachnoclostridium"      = "#F9B026",
+  "Fusobacterium"          = "#F8EB2B",
+  "Lactobacillus"          = "#CCBE00",
+  "Phocaeicola"            = "#C4A000",
+  "Klebsiella"             = "#037D4C",
+  "Lacrimispora"           = "#73A776",
+  "Enterocloster"          = "#9CCB6F",
+  "Anaerostipes"           = "#1FB04A",
+  "Anaerococcus"           = "#005A2B",
+  "Hungatella"             = "#00AEE5",
+  "Eggerthella"            = "#0077A8",
+  "Blautia"                = "#7FD9E6",
+  "Erysipelatoclostridium" = "#00C2B0",
+  "Flavonifractor"         = "#166FB1",
+  "Parasutterella"         = "#32368F",
+  "Dialister"              = "#7AA8E0",
+  "EscherichiaShigella"    = "#001F5C",
+  "Clostridium"            = "#643385",
+  "Salmonella"             = "#A56AA4",
+  "Dysgonomonas"           = "#3E1A5C",
+  "Sellimonas"             = "#C8A2D6",
+  "Mediterraneibacter"     = "#EF7488",
+  "Faecalicatena"          = "#D6196E",
+  "Faecalimonas"           = "#F0B8D1",
+  "Shigella"               = "#7A0033",
+  "Bilophila"              = "#8B4513",
+  "Citrobacter"            = "#C68642",
+  "Bifidobacterium"        = "#4A2C0A",
+  "Enterobacter"           = "#2F4F4F",
+  "Lachnospiraceae"        = "#708090",
+  "Paeniclostridium"       = "#FF1493",
+  "Slackia"                = "#00FF7F",
+  "Granulicatella"         = "#FFD700",
+  "Solobacterium"          = "#FF4500",
+  "Lelliottia"             = "#4B0082",
+  "Other"                  = "grey75",
+  "Unassigned"             = "grey50"
+)
+ 
+# Position-indexed flat palette retained for any code that still expects
+# it. Pulls genus colors in the same abundance-ranked order used above
+# (Other / Unassigned excluded so it never accidentally lands on a real
+# taxon when recycling).
+custom_palette <- unname(
+  genus_palette[!names(genus_palette) %in% c("Other", "Unassigned")]
+)
+ 
+# taxa_palette(taxa): return a color vector named by the taxa supplied.
+# Looks each taxon up in genus_palette by its grouped name. Any taxon
+# not in the master key falls back to a hashed slot from custom_palette
+# (deterministic per name, so unknown taxa still get a stable color).
+taxa_palette <- function(taxa) {
+  taxa  <- as.character(taxa)
+  bases <- group_genus(taxa)
+ 
+  # Stable hash-to-index for unknown names so colors don't shift between
+  # plots that happen to include different unknowns.
+  hash_idx <- function(s) {
+    h <- sum(utf8ToInt(s)) %% length(custom_palette)
+    h + 1L
+  }
+ 
+  cols <- vapply(seq_along(taxa), function(i) {
+    if (bases[i] %in% names(genus_palette)) {
+      unname(genus_palette[bases[i]])
+    } else {
+      custom_palette[hash_idx(bases[i])]
+    }
+  }, character(1))
+ 
+  names(cols) <- taxa
+ 
+  # Reserved neutrals for pooled categories.
+  if ("Other"      %in% taxa) cols["Other"]      <- "grey75"
+  if ("Unassigned" %in% taxa) cols["Unassigned"] <- "grey50"
+ 
+  cols
+}
+```
+
+```{r}
+#function
+
+plot_alluvial_abundance <- function(files,
+                                    tax_level     = "Genus",
+                                    abundance_col = "Relative Abundance",
+                                    top_n         = 12,
+                                    title         = NULL,
+                                    subtitle      = NULL,
+                                    palette       = NULL) {
+ 
+  stopifnot(!is.null(names(files)), all(nzchar(names(files))))
+  stage_levels <- names(files)
+ 
+  # ---- Read + aggregate ----
+  read_one <- function(path, label) {
+    df <- readr::read_csv(path, show_col_types = FALSE)
+    df |>
+      mutate(
+        stage = label,
+        taxon = .data[[tax_level]],
+        ab    = .data[[abundance_col]],
+        .keep = "none"
+      )
+  }
+  raw <- purrr::map2_dfr(files, names(files), read_one)
+  scale_to_pct <- if (max(raw$ab, na.rm = TRUE) <= 1.5) 100 else 1
+ 
+  agg <- raw |>
+    group_by(stage, taxon) |>
+    summarise(pct = sum(ab, na.rm = TRUE) * scale_to_pct, .groups = "drop")
+ 
+  # ---- Pick top-N taxa overall, lump the rest ----
+  keep <- agg |>
+    group_by(taxon) |>
+    summarise(s = sum(pct), .groups = "drop") |>
+    slice_max(s, n = top_n) |>
+    pull(taxon)
+ 
+  taxon_order <- agg |>
+    filter(taxon %in% keep) |>
+    group_by(taxon) |>
+    summarise(s = sum(pct), .groups = "drop") |>
+    arrange(desc(s)) |>
+    pull(taxon)
+  taxon_levels <- c(taxon_order, "Other")
+ 
+  plot_df <- agg |>
+    mutate(taxon = if_else(taxon %in% keep, taxon, "Other")) |>
+    group_by(stage, taxon) |>
+    summarise(pct = sum(pct), .groups = "drop") |>
+    complete(stage = stage_levels, taxon = taxon_levels,
+             fill = list(pct = 0)) |>
+    mutate(
+      stage = factor(stage, levels = stage_levels),
+      taxon = factor(taxon, levels = taxon_levels)  # rare on bottom, abundant on top
+    )
+ 
+  # ---- Colors ----
+  if (is.null(palette)) palette <- taxa_palette(taxon_levels)
+  missing <- setdiff(taxon_levels, names(palette))
+  if (length(missing)) palette <- c(palette, taxa_palette(missing)[missing])
+ 
+  # ---- Italic legend labels (taxa) ----
+  ital_labels <- function(x) {
+    ifelse(x %in% c("Other", "Unassigned"),
+           x,
+           parse(text = paste0("italic('", x, "')")))
+  }
+ 
+  # ---- Build plot ----
+  # Layer order matters: alluvial ribbons first (behind), then black strata
+  # on top so they cleanly mask the ribbon ends.
+  p <- ggplot(plot_df,
+              aes(x = stage, y = pct, stratum = taxon, alluvium = taxon,
+                  fill = taxon)) +
+    # Colored ribbons connecting each taxon's lode across all stages.
+    # geom_alluvium() draws one continuous flow per alluvium id (= taxon),
+    # which is what we want for tracking abundance over conditions.
+    geom_alluvium(alpha = 0.7, color = NA, decreasing = FALSE) +
+    # Solid black stratum bars on top, with thin white separators between
+    # adjacent strata so individual taxon bands are still visible.
+    # geom_stratum(width = 0.32, fill = "black",
+    #              color = "white", linewidth = 0.6,
+    #              decreasing = FALSE) +
+    scale_x_discrete(expand = expansion(add = c(0.25, 0.25))) +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.02))) +
+    scale_fill_manual(
+      values = palette,
+      breaks = taxon_levels,                # legend order = top of stack -> bottom
+      labels = ital_labels,
+      name   = tax_level,
+      guide  = guide_legend(
+        keywidth  = unit(10, "pt"),
+        keyheight = unit(10, "pt"),
+        override.aes = list(alpha = 0.8)
+      )
+    ) +
+    labs(title = title, subtitle = subtitle, x = NULL) +
+    theme_growth_sankey()
+ 
+  p
+}
+```
+
+```{r}
+# ---------------------------------------------------------------
+# Run it on each community
+# ---------------------------------------------------------------
+ 
+upload_dir <- "/Users/abbywang/Documents/rubinlab/community_comp"
+
+hcom2_files <- c(
+  "Starting"       = file.path(upload_dir, "hcom2_starting.csv"),
+  "BHI"            = file.path(upload_dir, "hcom2_bhi.csv"),
+  "BHI + Erythritol" = file.path(upload_dir, "hcom2_bhi_ery.csv"),
+  "BHI + Allulose" = file.path(upload_dir, "hcom2_bhi_allu.csv"),
+  "M9 + Allulose"  = file.path(upload_dir, "hcom2_m9_allu.csv")
+)
+hcom2_plot <- plot_alluvial_abundance(
+  files     = hcom2_files,
+  tax_level = "Genus",
+  top_n     = 15
+) + theme(legend.position = "none")
+hcom2_plot
+ 
+ih_files <- c(
+  "Starting"       = file.path(upload_dir, "ih_starting.csv"),
+  "BHI"            = file.path(upload_dir, "ih_bhi.csv"),
+  "BHI + Erythritol" = file.path(upload_dir, "ih_bhi_ery.csv"),
+  "BHI + Allulose" = file.path(upload_dir, "ih_bhi_allu.csv"),
+  "M9 + Allulose"  = file.path(upload_dir, "ih_m9_allu.csv")
+)
+ih_plot <- plot_alluvial_abundance(
+  files     = ih_files,
+  tax_level = "Genus",
+  top_n     = 15
+) + theme(legend.position = "none")
+ih_plot
+ 
+id_files <- c(
+  "Starting"       = file.path(upload_dir, "id_starting.csv"),
+  "BHI"            = file.path(upload_dir, "id_bhi.csv"),
+  "BHI + Erythritol" = file.path(upload_dir, "id_bhi_ery.csv"),
+  "BHI + Allulose" = file.path(upload_dir, "id_bhi_allu.csv")
+)
+id_plot <- plot_alluvial_abundance(
+  files     = id_files,
+  tax_level = "Genus",
+  top_n     = 15
+) + theme(legend.position = "none")
+id_plot
+
+dh_files <- c(
+  "Starting"       = file.path(upload_dir, "dh_starting.csv"),
+  "mGAM"            = file.path(upload_dir, "dh_mgam.csv"),
+  "mGAM + Erythritol" = file.path(upload_dir, "dh_mgam_ery.csv"),
+  "mGAM + Allulose" = file.path(upload_dir, "dh_mgam_allu.csv"),
+  "M9 + Allulose"  = file.path(upload_dir, "dh_m9_allu.csv")
+)
+dh_plot <- plot_alluvial_abundance(
+  files     = dh_files,
+  tax_level = "Genus",
+  top_n     = 15
+) + theme(legend.position = "none")
+dh_plot
+
+dd_files <- c(
+  "Starting"       = file.path(upload_dir, "dd_starting.csv"),
+  "mGAM"            = file.path(upload_dir, "dd_mgam.csv"),
+  "mGAM + Erythritol" = file.path(upload_dir, "dd_mgam_ery.csv"),
+  "mGAM + Allulose" = file.path(upload_dir, "dd_mgam_allu.csv")
+)
+dd_plot <- plot_alluvial_abundance(
+  files     = dd_files,
+  tax_level = "Genus",
+  top_n     = 15
+) + theme(legend.position = "none")
+dd_plot
+
+ggsave("hcom2_alluvial_15.png", plot=hcom2_plot, width = 7, height = 1.75, dpi = 300)
+ggsave("ih_alluvial_15.png", plot=ih_plot, width = 7, height = 1.75, dpi = 300)
+ggsave("id_alluvial_15.png", plot=id_plot, width = 7, height = 1.75, dpi = 300)
+ggsave("dh_alluvial_15.png", plot=dh_plot, width = 7, height = 1.75, dpi = 300)
+ggsave("dd_alluvial_15.png", plot=dd_plot, width = 7, height = 1.75, dpi = 300)
+```
+
+```{r}
+# ---------------------------------------------------------------
+# Standalone legend for the global genus palette
+# Restricted to genera that actually appear above an abundance
+# threshold in the supplied data.
+# ---------------------------------------------------------------
+
+# Assumes genus_palette and group_genus() are already loaded.
+# If not, source the script that defines them:
+# source("sankey_abundance.R")
+
+# ---------------------------------------------------------------
+# genus_legend()
+#
+# files          : NAMED character vector of CSV paths to scan, OR a
+#                  data frame with `Genus` (or named `tax_level`) and
+#                  `Relative Abundance` (or `abundance_col`) columns.
+#                  Pass the same files you'll use in your plots so the
+#                  legend matches.
+# tax_level      : taxonomic rank column name. Default "Genus".
+# abundance_col  : abundance column name. Default "Relative Abundance".
+# min_pct        : minimum percentage for a genus to appear in the
+#                  legend. Default 1.
+# scope          : "any"  -> include if max(pct) across samples >= min_pct
+#                  "mean" -> include if mean(pct) across samples >= min_pct
+#                  "sum"  -> include if total pct across samples >= min_pct
+# ncol           : number of columns in the swatch grid. Default 3.
+# include_pooled : whether to show "Other" / "Unassigned". Default FALSE.
+# title          : legend title.
+#
+# Returns a ggplot.
+# ---------------------------------------------------------------
+
+all_files <- c(hcom2_files, ih_files, id_files, dh_files, dd_files)
+
+genus_legend <- function(files,
+                         tax_level      = "Genus",
+                         abundance_col  = "Relative Abundance",
+                         min_pct        = 1,
+                         scope          = c("any", "mean", "sum"),
+                         ncol           = 3,
+                         include_pooled = FALSE,
+                         title          = "Genus",
+                         base_size      = 14) {
+
+  scope <- match.arg(scope)
+
+  # ---- 1. Load + aggregate ----
+  read_one <- function(path, label) {
+    df <- readr::read_csv(path, show_col_types = FALSE)
+    if (!tax_level %in% names(df))
+      stop(sprintf("Column '%s' not found in %s", tax_level, path))
+    if (!abundance_col %in% names(df))
+      stop(sprintf("Column '%s' not found in %s", abundance_col, path))
+    df %>%
+      mutate(
+        sample = label,
+        taxon  = .data[[tax_level]],
+        ab     = .data[[abundance_col]],
+        .keep  = "none"
+      )
+  }
+
+  if (is.character(files)) {
+    if (is.null(names(files)) || any(names(files) == "")) {
+      names(files) <- tools::file_path_sans_ext(basename(files))
+    }
+    raw <- purrr::map2_dfr(files, names(files), read_one)
+  } else if (is.data.frame(files)) {
+    if (!"sample" %in% names(files)) files$sample <- "all"
+    raw <- files %>%
+      mutate(
+        sample = .data$sample,
+        taxon  = .data[[tax_level]],
+        ab     = .data[[abundance_col]],
+        .keep  = "none"
+      )
+  } else {
+    stop("`files` must be a named character vector of CSV paths or a data frame.")
+  }
+
+  # Apply the same grouping rule used in the plotting functions so
+  # variants collapse before the threshold check.
+  raw$taxon <- group_genus(raw$taxon)
+
+  # Detect proportion vs percent.
+  scale_to_pct <- if (max(raw$ab, na.rm = TRUE) <= 1.5) 100 else 1
+
+  per_sample <- raw %>%
+    group_by(sample, taxon) %>%
+    summarise(pct = sum(ab, na.rm = TRUE) * scale_to_pct, .groups = "drop")
+
+  # ---- 2. Apply threshold ----
+  taxon_summary <- per_sample %>%
+    group_by(taxon) %>%
+    summarise(
+      max_pct  = max(pct),
+      mean_pct = mean(pct),
+      sum_pct  = sum(pct),
+      .groups  = "drop"
+    )
+
+  metric <- switch(scope,
+                   any  = taxon_summary$max_pct,
+                   mean = taxon_summary$mean_pct,
+                   sum  = taxon_summary$sum_pct)
+
+  kept <- taxon_summary$taxon[metric >= min_pct]
+
+  if (length(kept) == 0) {
+    stop(sprintf("No genera met the threshold (%s %g%%).",
+                 scope, min_pct))
+  }
+
+  # ---- 3. Order kept genera by abundance ----
+  ranking <- names(genus_palette)
+  ranking <- ranking[ranking %in% kept]
+
+  # Warn about kept genera missing from the master palette
+  missing_from_pal <- setdiff(ranking, names(genus_palette))
+  if (length(missing_from_pal)) {
+    warning("Genera not in genus_palette (will use grey): ",
+            paste(missing_from_pal, collapse = ", "))
+  }
+
+  # ---- 4. Build legend df ----
+  pal_df <- tibble::tibble(
+    genus = ranking,
+    color = unname(genus_palette[ranking])
+  )
+  pal_df$color[is.na(pal_df$color)] <- "grey60"
+
+  if (include_pooled) {
+    pal_df <- bind_rows(
+      pal_df,
+      tibble(genus = "Other",      color = unname(genus_palette["Other"])),
+      tibble(genus = "Unassigned", color = unname(genus_palette["Unassigned"]))
+    )
+  }
+
+  # ---- 5. Grid layout (column-major; abundance rank top-to-bottom) ----
+  n  <- nrow(pal_df)
+  nr <- ceiling(n / ncol)
+  pal_df <- pal_df %>%
+    mutate(
+      idx = row_number() - 1,
+      col = floor(idx / nr) + 1,
+      row = nr - (idx %% nr)
+    )
+
+  # ---- 6. Plot ----
+  ggplot(pal_df, aes(x = col, y = row)) +
+    geom_tile(aes(fill = genus),
+              width = 0.18, height = 0.78,
+              color = "white", linewidth = 0.4) +
+    geom_text(aes(x = col + 0.13, label = genus),
+              hjust = 0, vjust = 0.5, fontface = "italic",
+              family = "Helvetica", size = base_size * 0.28,
+              color = "grey15") +
+    scale_fill_manual(values = setNames(pal_df$color, pal_df$genus),
+                      guide = "none") +
+    scale_x_continuous(limits = c(0.6, ncol + 0.95),
+                       expand = expansion(add = 0)) +
+    scale_y_continuous(limits = c(0.3, nr + 0.7),
+                       expand = expansion(add = 0)) +
+    labs(title = title) +
+    theme_void(base_size = base_size, base_family = "Helvetica") +
+    theme(
+      plot.title          = element_text(face = "bold", hjust = 0,
+                                         size = rel(1.1),
+                                         margin = margin(b = 8)),
+      plot.title.position = "plot",
+      plot.margin         = margin(12, 16, 12, 12),
+      panel.background    = element_blank(),
+      plot.background     = element_blank()
+    )
+}
+
+# ---------------------------------------------------------------
+# Usage
+# ---------------------------------------------------------------
+#
+# # Genera that hit at least 1% in any sample (default):
+# leg <- genus_legend(files = c(
+#   "ih_starting" = "ih_starting.csv",
+#   "ih_bhi"      = "ih_bhi.csv",
+#   "ih_bhi_allu" = "ih_bhi_allu.csv",
+#   "ih_m9_allu"  = "ih_m9_allu.csv"
+# ))
+# ggsave("genus_legend.png", leg, width = 7, height = 6, dpi = 300, bg = "white")
+#
+# # Stricter:
+# genus_legend(files, min_pct = 5)
+#
+# # Mean across samples instead of max:
+# genus_legend(files, min_pct = 2, scope = "mean")
+#
+# # Include 'Other' / 'Unassigned' too:
+# genus_legend(files, include_pooled = TRUE)
+#
+# # Pre-assembled data frame:
+# genus_legend(my_df, min_pct = 1)
+# ---------------------------------------------------------------
+```
+
+```{r}
+legend <- genus_legend(all_files, ncol=1, include_pooled=TRUE, base_size=40, min_pct=0.9)
+legend
+ggsave("legend_new_restricted.png", plot=legend, width = 9, height = 20, dpi = 300)
+```

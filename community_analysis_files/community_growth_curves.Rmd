@@ -1,0 +1,377 @@
+---
+title: "Community Growth Curves"
+author: "Abby Wang"
+date: "2026-04-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(patchwork)
+library(ggalluvial)
+library(RColorBrewer)
+library(tidyverse)
+
+#check datasets
+hcom2_norm_long_early
+infant_norm_long_early
+adult_norm_long_early
+```
+
+# Plotting Data
+
+## Theme
+
+```{r}
+theme_growth <- function(base_size = 16) {
+  theme_minimal(base_size = base_size, base_family = "Helvetica") +
+    theme(
+      # Text
+      plot.title        = element_text(face = "bold", hjust = 0, size = rel(1.4)),
+      plot.subtitle     = element_text(hjust = 0, color = "grey30", size = rel(1.0)),
+      axis.title        = element_text(color = "grey20", size = rel(1.1)),
+      axis.text         = element_text(color = "grey30", size = rel(0.95)),
+
+      # Facet strip: left-aligned, no grey box
+      strip.background  = element_blank(),
+      strip.text        = element_text(face = "bold", hjust = 0, size = rel(1.1)),
+      strip.placement   = "outside",
+
+      # Gridlines: dotted grey horizontal lines at each y break
+      panel.grid.major.y = element_line(color = "grey75", linewidth = 0.4, linetype = "dotted"),
+      panel.grid.minor.y = element_blank(),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor.x = element_blank(),
+
+      # Axes — both x and y lines visible
+      axis.line.x       = element_line(color = "grey40", linewidth = 0.5),
+      axis.line.y       = element_line(color = "grey40", linewidth = 0.5),
+      axis.ticks.x      = element_line(color = "grey40", linewidth = 0.5),
+      axis.ticks.y      = element_line(color = "grey40", linewidth = 0.5),
+      axis.ticks.length = unit(4, "pt"),
+
+      # Panel
+      panel.background  = element_blank(),
+      panel.border      = element_blank(),
+      panel.spacing     = unit(1.5, "lines"),
+
+      # Legend inside the plot
+      # legend.position      = c(0.99, 0.99), #for right alignment
+      # legend.position      = c(0.02, 0.98), #for left alignment
+      # legend.justification = c("right", "top"),
+      # legend.background    = element_rect(fill = alpha("grey95", 0.7), color = NA),
+      # legend.key           = element_blank(),
+      # legend.title         = element_text(face = "bold", size = rel(0.95)),
+      # legend.text          = element_text(size = rel(0.95)),
+      # legend.margin        = margin(6, 8, 6, 8),
+      # plot.margin = margin(12, 16, 12, 12)
+      
+      # Normal legend
+      legend.position   = "right",
+      legend.direction  = "vertical",
+      legend.background = element_blank(),
+      legend.key        = element_blank(),
+      legend.title      = element_text(face = "bold", size = rel(1.0)),
+      legend.text       = element_text(size = rel(0.95)),
+    )
+}
+
+inoculation_colors <- c(
+  "E. coli" = "#15804a",
+  "hCom2" = "#ead353",
+  "IH" = "#a5cc7c",
+  "DH" = "#a5cc7c",
+  "ID" = "#d55b58",
+  "DD" = "#d55b58"
+)
+
+inoculation_labels <- c(
+  "E. coli"    = "WT E. coli",
+  "hCom2" = "hCom2",
+  "IH" = "Healthy",
+  "DH" = "Healthy",
+  "ID" = "Disease",
+  "DD" = "Disease"
+)
+
+sweetener_colors <- c(
+  "BHI" = "#f6b026",
+  "mGAM" = "#f6b026",
+  "BHI + Ery" = "#ef7529", 
+  "BHI + Allu" = "#ef7529", 
+  "mGAM + Allu" = "#ef7529", 
+  "mGAM + Ery" = "#ef7529", 
+  "M9 + Glu" = "#00aee4",
+  "M9 + Glu + Ery" = "#30368f",
+  "M9 + Glu + Allu" = "#30368f",
+  "M9 + Ery" = "#a46ba4",
+  "M9 + Allu" = "#a46ba4"
+)
+
+bhi_sweetener_labels <- c(
+  "BHI"             = "BHI",
+  "BHI + Allu"             = "BHI + Allulose",
+  "BHI + Ery"             = "BHI + Erythritol",
+  "M9"             = "M9",
+  "M9 + Glu"       = "M9 + Glucose",
+  "M9 + Glu + Allu" = "M9 + Glucose + Allulose",
+  "M9 + Glu + Ery" = "M9 + Glucose + Erythritol",
+  "M9 + Allu"    = "M9 + Allulose",
+  "M9 + Ery"    = "M9 + Erythritol"
+)
+
+mgam_sweetener_labels <- c(
+  "mGAM"             = "mGAM",
+  "mGAM + Allu"             = "mGAM + Allulose",
+  "mGAM + Ery"             = "mGAM + Erythritol",
+  "M9"             = "M9",
+  "M9 + Glu"       = "M9 + Glucose",
+  "M9 + Glu + Allu" = "M9 + Glucose + Allulose",
+  "M9 + Glu + Ery" = "M9 + Glucose + Erythritol",
+  "M9 + Allu"    = "M9 + Allulose",
+  "M9 + Ery"    = "M9 + Erythritol"
+)
+```
+
+## Setting up Stats Data
+
+```{r}
+hcom2_summary_df <- hcom2_norm_long_early |>
+  filter(Inoculation %in% c("E. coli", "hCom2")) |>
+  filter(Sweetener %in% c("BHI", "BHI + Allu", "BHI + Ery", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu", "M9", "M9 + Glu")) |>
+  group_by(Sweetener, Inoculation, time) |>
+  summarize(
+    mean_OD = mean(NewValue, na.rm = TRUE),
+    sd_OD   = sd(NewValue, na.rm = TRUE),
+    n       = sum(!is.na(NewValue)),
+    sem_OD  = sd_OD / sqrt(n),
+    .groups = "drop"
+  ) |>
+  mutate(
+    ymin = mean_OD - sd_OD,   # swap sd_OD -> sem_OD for standard error ribbon
+    ymax = mean_OD + sd_OD
+  )
+
+infant_summary_df <- infant_norm_long_early |>
+  filter(Inoculation %in% c("E. coli", "IH", "ID")) |>
+  filter(Sweetener %in% c("BHI", "BHI + Allu", "BHI + Ery", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu", "M9", "M9 + Glu")) |>
+  group_by(Sweetener, Inoculation, time) |>
+  summarize(
+    mean_OD = mean(NewValue, na.rm = TRUE),
+    sd_OD   = sd(NewValue, na.rm = TRUE),
+    n       = sum(!is.na(NewValue)),
+    sem_OD  = sd_OD / sqrt(n),
+    .groups = "drop"
+  ) |>
+  mutate(
+    ymin = mean_OD - sd_OD,   # swap sd_OD -> sem_OD for standard error ribbon
+    ymax = mean_OD + sd_OD
+  )
+
+adult_summary_df <- adult_norm_long_early |>
+  filter(Inoculation %in% c("E. coli", "DH", "DD")) |>
+  filter(Sweetener %in% c("mGAM", "mGAM + Allu", "mGAM + Ery", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu", "M9", "M9 + Glu")) |>
+  group_by(Sweetener, Inoculation, time) |>
+  summarize(
+    mean_OD = mean(NewValue, na.rm = TRUE),
+    sd_OD   = sd(NewValue, na.rm = TRUE),
+    n       = sum(!is.na(NewValue)),
+    sem_OD  = sd_OD / sqrt(n),
+    .groups = "drop"
+  ) |>
+  mutate(
+    ymin = mean_OD - sd_OD,   # swap sd_OD -> sem_OD for standard error ribbon
+    ymax = mean_OD + sd_OD
+  )
+```
+
+## Plotting Data
+
+```{r}
+#specifying y_max
+y_max_m9 <- infant_summary_df |>
+  filter(Inoculation %in% c("E. coli", "IH", "ID")) |>
+  filter(Sweetener  %in% c("M9 + Allu")) |>
+  summarize(ymax = max(mean_OD + sd_OD, na.rm = TRUE)) |>
+  pull(ymax)
+
+y_lim_m9 <- c(0, ceiling(y_max_m9 * 10) / 10)
+```
+
+```{r}
+#m9 data by media
+hcom2_m9 <- hcom2_summary_df |>
+  filter(Sweetener %in% c("M9 + Glu", "M9 + Allu")) |>
+  ggplot(aes(time, mean_OD, color = Inoculation, fill = Inoculation)) +
+  geom_ribbon(aes(ymin = ymin, ymax = ymax), alpha = 0.3, color = NA) +
+  geom_line(linewidth = 1.5) +
+  facet_grid(~ factor(Sweetener, levels = c("M9 + Allu", "M9 + Glu")),
+           labeller = as_labeller(bhi_sweetener_labels)) + 
+  scale_color_manual(values = inoculation_colors,
+                     labels = inoculation_labels,
+                     name   = "Strain") +
+  scale_fill_manual(values  = inoculation_colors,
+                    labels  = inoculation_labels,
+                    name    = "Strain") +
+  coord_cartesian(ylim = c(-0.01, 0.07)) +
+  labs(x = "Time (hr)", y = "Normalized OD", title = "hCom2 Community Allulose Utilization") +
+  theme_growth()
+hcom2_m9
+
+infant_m9 <- infant_summary_df |>
+  filter(Inoculation %in% c("E. coli", "IH", "ID")) |>
+  filter(Sweetener %in% c("M9", "M9 + Allu")) |>
+  ggplot(aes(time, mean_OD, color = Inoculation, fill = Inoculation)) +
+  geom_ribbon(aes(ymin = ymin, ymax = ymax), alpha = 0.3, color = NA) +
+  geom_line(linewidth = 1.5) +
+  facet_grid(~ factor(Sweetener, levels = c("M9 + Allu", "M9")),
+           labeller = as_labeller(bhi_sweetener_labels)) + 
+  scale_color_manual(values = inoculation_colors,
+                     labels = inoculation_labels,
+                     name   = "Strain") +
+  scale_fill_manual(values  = inoculation_colors,
+                    labels  = inoculation_labels,
+                    name    = "Strain") +
+  coord_cartesian(ylim = c(-0.01, 0.6)) +
+  labs(x = "Time (hr)", y = "Normalized OD", title = "Infant Community Allulose Utilization") +
+  theme_growth()
+infant_m9
+
+adult_m9 <- adult_summary_df |>
+  filter(Inoculation %in% c("E. coli", "DH", "DD")) |>
+  filter(Sweetener %in% c("M9", "M9 + Allu")) |>
+  ggplot(aes(time, mean_OD, color = Inoculation, fill = Inoculation)) +
+  geom_ribbon(aes(ymin = ymin, ymax = ymax), alpha = 0.3, color = NA) +
+  geom_line(linewidth = 1.5) +
+  facet_grid(~ factor(Sweetener, levels = c("M9 + Allu", "M9")),
+           labeller = as_labeller(bhi_sweetener_labels)) + 
+  scale_color_manual(values = inoculation_colors,
+                     labels = inoculation_labels,
+                     name   = "Strain") +
+  scale_fill_manual(values  = inoculation_colors,
+                    labels  = inoculation_labels,
+                    name    = "Strain") +
+  coord_cartesian(ylim = c(-0.01, 0.6)) +
+  labs(x = "Time (hr)", y = "Normalized OD", title = "Adult Community Allulose Utilization") +
+  theme_growth()
+adult_m9
+```
+
+```{r}
+ggsave("hcom2_m9_scale.png", width = 8, height = 4, units = "in", dpi = 300)
+```
+
+```{r}
+#m9 data by communities
+hcom2_m9_comm <- hcom2_summary_df |>
+  filter(Sweetener %in% c("BHI", "BHI + Allu", "BHI + Ery")) |>
+  ggplot(aes(time, mean_OD, color = Inoculation, fill = Inoculation)) +
+  geom_ribbon(aes(ymin = ymin, ymax = ymax), alpha = 0.3, color = NA) +
+  geom_line(linewidth = 1.5) +
+  facet_grid(~ factor(Inoculation, levels = c("E. coli", "hCom2")),
+           labeller = as_labeller(inoculation_labels)) + 
+  scale_color_manual(values = sweetener_colors,
+                     labels = bhi_sweetener_labels,
+                     name   = "Media") +
+  scale_fill_manual(values  = sweetener_colors,
+                    labels  = bhi_sweetener_labels,
+                    name    = "Media") +
+  labs(x = "Time (hr)", y = "Normalized OD", title = "hCom2 Community Allulose Utilization") +
+  theme_growth()
+hcom2_m9_comm
+```
+
+## Plotting AUC
+
+```{r}
+# ---- Global y-limits across all four conditions ------------------
+y_max <- hcom2_summary_df |>
+  filter(Inoculation %in% c("E. coli", "hCom2")) |>
+  filter(Sweetener  %in% c("BHI", "BHI + Allu", "BHI + Ery", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu", "M9", "M9 + Glu")) |>
+  summarize(ymax = max(mean_OD + sd_OD, na.rm = TRUE)) |>
+  pull(ymax)
+
+y_lim <- c(0, ceiling(y_max * 10) / 10)
+
+# ---- Helper: paired-comparison plot ------------------------------
+make_paired_plot <- function(data, strain_pair, media_set, title_text, y_lim,
+                             media_labels = sweetener_labels) {
+
+  plot_data <- data |>
+    filter(Inoculation %in% strain_pair) |>
+    filter(Sweetener  %in% media_set) |>
+    mutate(
+      Inoculation = factor(Inoculation, levels = strain_pair),
+      Sweetener   = factor(Sweetener,   levels = media_set)
+    )
+
+  # tmid_data <- plot_data |>
+  #   group_by(Inoculation, Sweetener) |>
+  #   arrange(time, .by_group = TRUE) |>
+  #   summarize(
+  #     max_OD     = max(mean_OD, na.rm = TRUE),
+  #     t_mid_exp  = if (max_OD < 0.1) NA_real_ else time[which(mean_OD >= max_OD/2)[1]],
+  #     OD_at_tmid = max_OD / 2,
+  #     .groups    = "drop"
+  #   )
+
+  ggplot(plot_data, aes(time, mean_OD, color = Inoculation, fill = Inoculation)) +
+    geom_area(alpha = 0.2, position = "identity", color = NA) +
+    geom_line(linewidth = 1.5) +
+    # geom_segment(
+    #   data = tmid_data,
+    #   aes(x = t_mid_exp, xend = t_mid_exp, y = 0, yend = 2.0, color = Inoculation),
+    #   linetype    = "dashed",
+    #   linewidth   = 0.7,
+    #   inherit.aes = FALSE,
+    #   show.legend = FALSE
+    # ) +
+    facet_grid(~ Sweetener, labeller = as_labeller(media_labels)) +
+    scale_color_manual(values = inoculation_colors, labels = inoculation_labels, name = "Community") +
+    scale_fill_manual(values  = inoculation_colors, labels = inoculation_labels, name = "Community") +
+    coord_cartesian(ylim = y_lim) +
+    labs(x = "Time (hr)", y = "Normalized OD", title = title_text) +
+    theme_growth()
+}
+```
+
+```{r}
+plot_control <- make_paired_plot(
+  data         = hcom2_summary_df,
+  strain_pair  = c("hCom2"),
+  media_set    = c("BHI", "BHI + Ery", "BHI + Allu", "M9 + Glu", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu"),
+  title_text   = "E. coli / hCom2",
+  y_lim        = c(0, 2.0),
+  media_labels = bhi_sweetener_labels
+)
+plot_control
+
+plot_infant <- make_paired_plot(
+  data         = infant_summary_df,
+  strain_pair  = c("IH", "ID"),
+  media_set    = c("BHI", "BHI + Ery", "BHI + Allu", "M9 + Glu", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu"),
+  title_text   = "Infant",
+  y_lim        = c(0, 2.0),
+  media_labels = bhi_sweetener_labels
+)
+plot_infant
+
+plot_adult <- make_paired_plot(
+  data         = adult_summary_df,
+  strain_pair  = c("DH", "DD"),
+  media_set    = c("mGAM", "mGAM + Ery", "mGAM + Allu", "M9 + Glu", "M9 + Glu + Ery", "M9 + Glu + Allu", "M9 + Ery", "M9 + Allu"),
+  title_text   = "Adult",
+  y_lim        = c(0, 2.0),
+  media_labels = mgam_sweetener_labels
+)
+plot_adult
+
+ggsave("hcom2_curves_tall.png", plot=plot_control, width = 16, height = 3.5, dpi = 300) 
+ggsave("infant_curves_tall.png", plot=plot_infant, width = 16, height = 3.5, dpi = 300) 
+ggsave("adult_curves_tall.png", plot=plot_adult, width = 16, height = 3.5, dpi = 300) 
+```

@@ -1,0 +1,17 @@
+Row,1,2,3,4,5,6,7,8,9,10,11,12,Type
+A,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+A,LB,LB,LB,LB,LB,LB,LB,LB,LB,LB,LB,LB,Sweetener
+B,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+B,M9,M9,M9,M9,M9,M9,M9,M9,M9,M9,M9,M9,Sweetener
+C,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+C,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,M9 + Glu,Sweetener
+D,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+D,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,M9 + Glu + Allu,Sweetener
+E,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+E,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,M9 + Allu 0.5,Sweetener
+F,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+F,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,M9 + Allu 1,Sweetener
+G,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+G,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,M9 + Allu 2,Sweetener
+H,E. coli,E. coli,E. coli,ATCC,ATCC,ATCC,VE303,VE303,VE303,ATCC 0.1,VE303 0.1,BLANK,Inoculation
+H,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,M9 + Allu 5,Sweetener
